@@ -1,4 +1,4 @@
-name: match-alerts
+name: match-alerts-live
 on:
   schedule:
     - cron: '*/5 * * * *'
