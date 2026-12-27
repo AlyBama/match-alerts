@@ -62,6 +62,8 @@ function line(g) {
   return `${g.homeCompetitor.name} ${g.homeCompetitor.score}-${g.awayCompetitor.score} ${g.awayCompetitor.name}`;
 }
 
+function goalKey(e) { return `${e.playerId}-${e.gameTime}-${e.competitorId}`; }
+
 function membersOf(d) {
   const out = [];
   const push = (m) => { if (Array.isArray(m)) out.push(...m); };
@@ -88,17 +90,20 @@ async function tick() {
     try { d = (await getJSON(API_GAME(g.id))).game || null; } catch (e) { d = null; }
 
     if (!isFirst) {
-      if (prev.sig !== sig) {
-        let who = '';
-        if (d) {
-          const goal = (d.events || []).filter(e => e.eventType && e.eventType.id === 1).slice(-1)[0];
-          if (goal) {
-            const m = membersOf(d).find(x => x.id === goal.playerId);
-            if (m && (m.name || m.shortName)) who = ` — ${m.name || m.shortName}`;
+      const goalEvents = d ? (d.events || []).filter(e => e.eventType && e.eventType.id === 1) : [];
+      if (goalEvents.length) {
+        const seenGoals = new Set(prev.goals || []);
+        const fresh = goalEvents.filter(e => !seenGoals.has(goalKey(e)));
+        if (fresh.length) {
+          for (const e of fresh) {
+            const m = membersOf(d).find(x => x.id === e.playerId);
+            const who = (m && (m.name || m.shortName)) ? ` — ${m.name || m.shortName}` : '';
+            const team = e.competitorId === g.homeCompetitor.id ? g.homeCompetitor.name : g.awayCompetitor.name;
+            await notify(`هدف — ${team}`, `${e.gameTimeDisplay || ''} · ${line(g)} · ${g.competitionDisplayName}${who}`, 5, ['soccer', 'rotating_light']);
           }
         }
-        const minute = g.gameTimeDisplay || '';
-        await notify(`هدف — ${line(g)}`, `${minute} · ${g.competitionDisplayName}${who}`, 5, ['soccer', 'rotating_light']);
+      } else if (prev.sig !== sig) {
+        await notify(`هدف — ${line(g)}`, `${g.gameTimeDisplay || ''} · ${g.competitionDisplayName}`, 5, ['soccer', 'rotating_light']);
       }
       const prevStatus = prev.status || '';
       const nowStatus = g.statusText || '';
@@ -126,12 +131,13 @@ async function tick() {
       }
       state.games[g.id] = {
         sig, status: g.statusText || '', reds: Array.from(seen),
+        goals: (d.events || []).filter(e => e.eventType && e.eventType.id === 1).map(goalKey),
         name: `${g.homeCompetitor.name} × ${g.awayCompetitor.name}`, at: new Date().toISOString()
       };
     } else if (!isFirst) {
       state.games[g.id] = { ...prev, sig, status: g.statusText || '', at: new Date().toISOString() };
     } else {
-      state.games[g.id] = { sig, status: g.statusText || '', reds: [], name: `${g.homeCompetitor.name} × ${g.awayCompetitor.name}`, at: new Date().toISOString() };
+      state.games[g.id] = { sig, status: g.statusText || '', reds: [], goals: d ? (d.events || []).filter(e => e.eventType && e.eventType.id === 1).map(goalKey) : [], name: `${g.homeCompetitor.name} × ${g.awayCompetitor.name}`, at: new Date().toISOString() };
     }
     save();
   }
@@ -146,11 +152,15 @@ async function tick() {
     }
   }
 
-  // نظافة: امسح الألعاب القديمة
-  const cutoff = Date.now() - 36 * 3600 * 1000;
+  // نظافة: نحتفظ بماتشات آخر ١٤ ساعة بس، وسجل الرسايل آخر ٣ أيام
+  const cutoff = Date.now() - 14 * 3600 * 1000;
   for (const [id, v] of Object.entries(state.games)) {
     if (v.at && new Date(v.at).getTime() < cutoff) delete state.games[id];
   }
+  const keepDays = Object.keys(state.sent).sort().slice(-3);
+  const trimmed = {};
+  for (const k of keepDays) trimmed[k] = state.sent[k];
+  state.sent = trimmed;
 }
 
 async function main() {
