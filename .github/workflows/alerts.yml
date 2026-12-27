@@ -1,7 +1,7 @@
 name: match-alerts
 on:
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       test:
@@ -16,7 +16,7 @@ permissions:
 jobs:
   poll:
     runs-on: ubuntu-latest
-    timeout-minutes: 125
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +28,7 @@ jobs:
           TEST: ${{ github.event.inputs.test || '0' }}
           FOLLOW_COMPS: '552'
           FOLLOW_TEAMS: ''
-          RUN_MINUTES: '115'
+          RUN_MINUTES: '4.5'
         run: node worker.mjs
       - name: Save state
         if: always()
