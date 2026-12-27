@@ -101,8 +101,12 @@ async function tick() {
         await notify(`هدف — ${line(g)}`, `${minute} · ${g.competitionDisplayName}${who}`, 5, ['soccer', 'rotating_light']);
       }
       const prevStatus = prev.status || '';
-      if (g.statusText && g.statusText !== prevStatus) {
-        if (g.statusText.includes('بين الشوطين') || g.statusText.includes('نهاية الشوط')) {
+      const nowStatus = g.statusText || '';
+      if (nowStatus && nowStatus !== prevStatus) {
+        const atHalf = nowStatus.includes('بين الشوطين') || nowStatus.includes('نهاية الشوط');
+        const wasFirst = prevStatus.includes('الشوط الأول');
+        const nowSecond = nowStatus.includes('الشوط الثاني');
+        if (atHalf || (wasFirst && nowSecond)) {
           await notify(`نهاية الشوط الأول — ${line(g)}`, `${g.competitionDisplayName}`, 3, ['soccer', 'pause_button']);
         }
       }
